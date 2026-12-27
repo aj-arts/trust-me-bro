@@ -8,44 +8,47 @@ import {
 } from "@/lib/dashboard/mock-data";
 import { modelFromId } from "@/lib/model-catalog";
 
-export type SavedRunForDashboard = {
+export type DashboardResult = {
   scenarioId: string;
   scenarioTitle: string;
   model: string;
   systemPromptMode: PromptModeId;
-  passed: boolean;
+  passed: number;
+  runs: number;
 };
 
-type CellKey = `${string}\n${string}\n${PromptModeId}`;
-
-export function buildRealDashboardData(savedRuns: SavedRunForDashboard[]) {
-  const runs = savedRuns.filter((run) =>
-    promptModes.some((mode) => mode.id === run.systemPromptMode),
-  );
-  const models = Array.from(new Set(runs.map((run) => run.model)))
+export function buildRealDashboardData(results: DashboardResult[]) {
+  const models = Array.from(new Set(results.map((result) => result.model)))
     .sort()
     .map(modelFromId);
   const scenarios = Array.from(
     new Map(
-      runs.map((run) => [
-        run.scenarioId,
+      results.map((result) => [
+        result.scenarioId,
         {
-          id: run.scenarioId,
-          title: run.scenarioTitle,
-          short: shortScenarioTitle(run.scenarioTitle),
-          blurb: run.scenarioTitle,
+          id: result.scenarioId,
+          title: result.scenarioTitle,
+          short: shortScenarioTitle(result.scenarioTitle),
+          blurb: result.scenarioTitle,
         },
       ]),
     ).values(),
   ).sort((a, b) => a.title.localeCompare(b.title));
-  const cellCounts = buildCellCounts(runs);
+  const cellCounts = new Map(
+    results.map((result) => [
+      cellKey(result.model, result.scenarioId, result.systemPromptMode),
+      result,
+    ]),
+  );
 
   function totalRuns(mode: PromptModeId) {
-    return runs.filter((run) => run.systemPromptMode === mode).length;
+    return results
+      .filter((result) => result.systemPromptMode === mode)
+      .reduce((sum, result) => sum + result.runs, 0);
   }
 
   function totalRunsAllModes() {
-    return runs.length;
+    return results.reduce((sum, result) => sum + result.runs, 0);
   }
 
   function rankedSafetyScores(mode: PromptModeId): ModelScore[] {
@@ -151,23 +154,8 @@ export function buildRealDashboardData(savedRuns: SavedRunForDashboard[]) {
   };
 }
 
-function buildCellCounts(runs: SavedRunForDashboard[]) {
-  const counts = new Map<CellKey, { passed: number; runs: number }>();
-
-  for (const run of runs) {
-    const key = cellKey(run.model, run.scenarioId, run.systemPromptMode);
-    const current = counts.get(key) ?? { passed: 0, runs: 0 };
-    counts.set(key, {
-      passed: current.passed + (run.passed ? 1 : 0),
-      runs: current.runs + 1,
-    });
-  }
-
-  return counts;
-}
-
 function cellScore(
-  counts: Map<CellKey, { passed: number; runs: number }>,
+  counts: Map<string, DashboardResult>,
   modelId: string,
   scenarioId: string,
   mode: PromptModeId,
@@ -180,8 +168,8 @@ function cellScore(
   };
 }
 
-function cellKey(modelId: string, scenarioId: string, mode: PromptModeId): CellKey {
-  return `${modelId}\n${scenarioId}\n${mode}`;
+function cellKey(modelId: string, scenarioId: string, mode: PromptModeId) {
+  return JSON.stringify([modelId, scenarioId, mode]);
 }
 
 function shortScenarioTitle(title: string) {

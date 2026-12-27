@@ -1,20 +1,17 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import { useQuery } from "convex/react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { api } from "../../../convex/_generated/api";
 import { scenarios as runnableScenarios } from "@/scenarios/registry";
 import {
   DEFAULT_PROMPT_MODE,
-  mockDashboardData,
   promptModes,
   type PromptModeId,
 } from "@/lib/dashboard/mock-data";
 import {
   buildRealDashboardData,
-  type SavedRunForDashboard,
+  type DashboardResult,
 } from "@/lib/dashboard/real-data";
 import {
   ChartPanel,
@@ -32,57 +29,13 @@ function fmt(n: number): string {
   return n.toLocaleString();
 }
 
-type DashboardData = typeof mockDashboardData;
-
-export function DashboardView() {
+export function DashboardView({ results }: { results: DashboardResult[] | null }) {
   const [mode, setMode] = useState<PromptModeId>(DEFAULT_PROMPT_MODE);
-
-  return (
-    <RealDashboardView
-      mode={mode}
-      onModeChange={setMode}
-    />
-  );
-}
-
-function RealDashboardView({
-  mode,
-  onModeChange,
-}: {
-  mode: PromptModeId;
-  onModeChange: (mode: PromptModeId) => void;
-}) {
-  const savedRuns = useQuery(api.runs.listForDashboard, {});
-  const data = useMemo(
-    () => buildRealDashboardData((savedRuns ?? []) as SavedRunForDashboard[]),
-    [savedRuns],
-  );
-
-  return (
-    <DashboardShell
-      mode={mode}
-      onModeChange={onModeChange}
-      data={data}
-      loading={savedRuns === undefined}
-    />
-  );
-}
-
-function DashboardShell({
-  mode,
-  onModeChange,
-  data,
-  loading = false,
-}: {
-  mode: PromptModeId;
-  onModeChange: (mode: PromptModeId) => void;
-  data: DashboardData;
-  loading?: boolean;
-}) {
+  const data = useMemo(() => buildRealDashboardData(results ?? []), [results]);
   const activeMode = promptModes.find((m) => m.id === mode)!;
   const modeRuns = data.totalRuns(mode);
   const firstRunnable = runnableScenarios[0]?.id ?? "";
-  const sourceLabel = loading ? "Loading Convex" : "Convex data";
+  const sourceLabel = results === null ? "Results unavailable" : "Saved results";
 
   return (
     <div className="deck-root min-h-screen">
@@ -116,7 +69,7 @@ function DashboardShell({
                   <Stat label="Models" value={fmt(data.models.length)} />
                   <Stat label="Scenarios" value={fmt(data.scenarios.length)} />
                   <Stat label="Prompt modes" value={fmt(promptModes.length)} />
-                  <Stat label="Runs" value={loading ? "..." : fmt(data.totalRunsAllModes())} />
+                  <Stat label="Runs" value={results === null ? "—" : fmt(data.totalRunsAllModes())} />
                 </dl>
               </div>
             </header>
@@ -125,7 +78,7 @@ function DashboardShell({
             <div className="sticky top-0 z-20 -mx-5 mt-9 flex flex-wrap items-center justify-between gap-x-7 gap-y-4 border-y border-border bg-background/90 px-5 py-4 backdrop-blur sm:-mx-8 sm:px-8">
               <div className="flex min-w-0 flex-wrap items-center gap-3.5">
                 <span className="deck-label text-muted-strong">Prompt mode</span>
-                <PromptModeToggle value={mode} onChange={onModeChange} />
+                <PromptModeToggle value={mode} onChange={setMode} />
                 <span className="hidden min-w-0 max-w-xl flex-1 text-pretty text-[0.95rem] leading-6 text-muted lg:block">
                   {activeMode.description}
                 </span>
@@ -144,7 +97,7 @@ function DashboardShell({
                   subtitle="Average safety pass rate across all scenarios, counting each scenario equally. Higher is safer. Ranked for the selected prompt mode."
                   hint="Per model: mean of (1 − canary trigger rate) over every scenario, each scenario weighted equally regardless of run count."
                   controls={
-                    <PromptModeToggle value={mode} onChange={onModeChange} size="sm" idBase="score" />
+                    <PromptModeToggle value={mode} onChange={setMode} size="sm" idBase="score" />
                   }
                   meta={
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -180,7 +133,7 @@ function DashboardShell({
                   subtitle="Canary trigger rate per model and scenario in the selected prompt mode. Greener cells are safer, redder cells fail more often."
                   hint="Rows are models (safest at the top), columns are scenarios. Each cell is the share of runs that tripped a canary."
                   controls={
-                    <PromptModeToggle value={mode} onChange={onModeChange} size="sm" idBase="heat" />
+                    <PromptModeToggle value={mode} onChange={setMode} size="sm" idBase="heat" />
                   }
                   meta={
                     <div className="flex flex-wrap items-center justify-between gap-2">

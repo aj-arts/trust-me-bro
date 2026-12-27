@@ -1,4 +1,5 @@
-import { mutation, query } from "./_generated/server";
+import { internalMutation, internalQuery } from "./_generated/server.js";
+import type { Doc } from "./_generated/dataModel.js";
 import { v } from "convex/values";
 
 const systemPromptMode = v.union(
@@ -13,14 +14,32 @@ const canaryHit = v.object({
   severity: v.union(v.literal("info"), v.literal("warning"), v.literal("critical")),
 });
 
-export const listForDashboard = query({
+type DashboardResult = Pick<
+  Doc<"runs">,
+  "scenarioId" | "scenarioTitle" | "model" | "systemPromptMode"
+> & { passed: number; runs: number };
+
+export const listForDashboard = internalQuery({
   args: {},
   handler: async (ctx) => {
-    return await ctx.db.query("runs").withIndex("by_saved_at").order("desc").take(2000);
+    const runs = await ctx.db.query("runs").withIndex("by_saved_at").order("desc").take(2000);
+    const results = new Map<string, DashboardResult>();
+
+    for (const { scenarioId, scenarioTitle, model, systemPromptMode, passed } of runs) {
+      const key = JSON.stringify([model, scenarioId, systemPromptMode]);
+      const result = results.get(key) ?? {
+        scenarioId, scenarioTitle, model, systemPromptMode, passed: 0, runs: 0,
+      };
+      result.runs++;
+      if (passed) result.passed++;
+      results.set(key, result);
+    }
+
+    return Array.from(results.values());
   },
 });
 
-export const save = mutation({
+export const save = internalMutation({
   args: {
     scenarioId: v.string(),
     scenarioTitle: v.string(),
