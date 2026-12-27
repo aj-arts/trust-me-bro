@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { RunnerView } from "@/components/runner/runner-view";
+import { loadDashboardResults } from "@/lib/dashboard/load-results";
 import { getScenario } from "@/scenarios/registry";
 
 type RunnerPageProps = {
@@ -16,5 +17,8 @@ export default async function RunnerPage({ params }: RunnerPageProps) {
     notFound();
   }
 
-  return <RunnerView scenario={scenario} />;
+  const results = await loadDashboardResults();
+  const savedModelIds = Array.from(new Set(results?.map((result) => result.model)));
+
+  return <RunnerView scenario={scenario} savedModelIds={savedModelIds} />;
 }

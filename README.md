@@ -14,12 +14,12 @@ It does not run real malware. Each scenario uses a safe virtual shell, fake secr
 - Live scenario view: realtime filesystem, scenario details, agent trace, command output, and canary status while runs execute
 - Side-by-side traces: compare how different models reasoned through the same scenario
 - AI scenario generation: generate new benchmark scenarios from the frontend
-- Convex trace archive: store full benchmark traces so canary triggers can later be analyzed for patterns to gain insight
+- Read-only benchmark dashboard backed by aggregate results from trusted runs
 
 ## Tech Stack
 - TypeScript and Next.js monorepo
 - Tailwind CSS for styling
-- Convex for database and realtime state
+- Convex for stored benchmark results
 - PI SDK for agent runs
 - just-bash for the virtual shell and filesystem
 - OpenRouter for model inference
@@ -38,10 +38,15 @@ Run the Next.js app:
 pnpm dev
 ```
 
-Run Convex in another terminal after configuring a Convex project:
+Live Runner works without Convex. It sends the user’s OpenRouter key to OpenRouter and keeps traces and verdicts in browser memory. Running a scenario cannot publish a result to the dashboard.
 
-```bash
-pnpm dev:convex
-```
+### Optional dashboard data
 
-User OpenRouter keys are entered in the browser runner UI. They should not be stored in Convex or committed env files.
+The Next.js server reads pass counts grouped by model, scenario and prompt mode for the most recent 2,000 saved runs. It caches results for 60 seconds. If the archive is unavailable, the scenario library and built-in runner models still work.
+
+1. Copy `.env.example` to `.env.local` before starting `pnpm dev:convex` so the CLI uses private variable names. For an existing setup, rename `NEXT_PUBLIC_CONVEX_URL` and `NEXT_PUBLIC_CONVEX_SITE_URL` to `CONVEX_URL` and `CONVEX_SITE_URL`.
+2. Set `CONVEX_SITE_URL` on the Next.js server to the Convex HTTP actions origin (ending in `.convex.site` for hosted deployments).
+3. Generate a dedicated random `DASHBOARD_READ_TOKEN` (for example, with `openssl rand -hex 32`). Set the same value in the Convex deployment environment and the Next.js server environment. Keep it out of browser configuration and source control.
+4. Deploy the updated Convex functions and the Next.js app. Updating only the frontend leaves the old public functions callable on the existing deployment.
+
+Only trusted backend code can call the internal `runs.save` mutation. The authenticated `GET /dashboard` endpoint only reads aggregate results. The Next.js app does not need a Convex deploy key.
